@@ -1,0 +1,1644 @@
+# Base de datos de MOSFETs de Clase-E Studio.
+#
+# Cada bloque [mosfet.NOMBRE] describe un transistor. Para agregar uno, copie un
+# bloque existente, cambie el nombre y complete los campos. Sin salto de línea
+# ni comentarios dentro de un valor. Las claves desconocidas son error: así se
+# detectan erratas.
+#
+# Unidades (en el nombre de cada campo):
+#   vdss_v  V       id_a  A (continua)     ipm_a  A (pulsada; si falta se usa id_a)
+#   id100_a  A continua a 100 °C (si falta: 0,7·id_a)
+#   rds_on_ohm  Ω (si falta, el MOSFET no se puede elegir en el programa)
+#   ciss_pf, coss_pf  pF      coss_vds_v  V a la que se especifica coss_pf (25 si falta)
+#   qg_nc  nC     tf_ns  ns, caída 90–10 % de la hoja (el programa la pasa a 100–0 %)
+#   rthjc_c_w  °C/W (RthJC)   rthja_c_w  °C/W (RthJA, sin disipador)
+#   rg_ohm  Ω, resistencia interna de compuerta MÁXIMA
+#   qgd_nc, qgs_nc  nC     gfs_s  S (la mínima si la hoja la da; si no, la típica)     ls_nh  nH, inductancia de source
+#   ciss0_pf, crss0_pf  pF a Vds = 1 V (figura de capacidades)     crss_pf  pF a coss_vds_v
+#   vth_v  V, umbral típico, o el centro del rango de vgs_th_v si la hoja no da el típico
+#   rg_test_ohm  Ω, resistencia de compuerta con la que la hoja mide tf_ns
+#   vgs_max_v  V, límite positivo de VGS (20 si falta); el programa excita con 10 V y avisa si queda poco margen
+#   pd_w  W     ft_mhz  MHz     tj_max_c  °C     rds_t_exp  exponente de Rds(T)
+#
+# Curva de Coss (opcional): Coss(v) = Cj0/(1 + v/Vj)^m
+#   coss_vj_v, coss_m   parámetros (0,7 V y 0,5 si faltan)
+#   coss_points         tres o más pares [Vds, Coss en pF] leídos de la hoja; el programa
+#                       ajusta Cj0, Vj y m, y reemplazan a los anteriores y a coss_pf.
+#                       Todos los de este archivo se leyeron del gráfico de la hoja (error de unos
+#                       pocos por ciento; algo más en las figuras chicas o logarítmicas).
+#                       Si la curva y coss_pf difieren más de 10 % el informe simula ambas.
+#   Sin coss_points el informe muestra el margen de Vds pico para leyes de juntura extremas.
+#
+# Montaje (opcional): mount = "heatsink", "air" (TO-92) o "pcb" (SMD). Si falta se deduce de
+# package. Con "air" y "pcb" la temperatura se calcula con rthja_c_w, no con RthJC.
+# Aleta (opcional): tab = "drain" (si falta) o "source". Con "source" la aleta se atornilla a masa sin aislante: no suma
+#   capacidad al drenador y la interfaz "Mica" se calcula como "Direct".
+#
+# Todos los MOSFET de este archivo traen todos los campos que usa el cálculo:
+#   vdss_v, id_a, ipm_a, id100_a, rds_on_ohm, rds_t_exp, coss_pf, coss_vds_v, coss_points, qg_nc, qgd_nc,
+#   tf_ns, rg_ohm, gfs_s, vth_v, ciss0_pf, ls_nh, vgs_max_v, tj_max_c, rthja_c_w y, con disipador, rthjc_c_w.
+# Tiempo de caída: con rg_ohm, gfs_s, vth_v, ciss0_pf y ls_nh el programa lo estima para el driver y la corriente
+#   de cada diseño. Si falta alguno usa tf_ns, que vale para el circuito de prueba de la hoja (RG = rg_test_ohm,
+#   carga resistiva, corriente nominal) y no para la compuerta excitada por un driver.
+# Modelo VDMOS para SPICE: además pide qgs_nc, crss_pf y crss0_pf. Sin ellos no se exporta ese archivo.
+# derived = ["campo", ...]: campos que el fabricante NO especifica y cuyo valor se dedujo de otros
+#   datos de la hoja. El comentario al pie del bloque dice cómo; el informe los nombra.
+#   Ajuste Rg–Ciss: Rg ≈ 3,6 Ω·(1700 pF/Ciss)^0,52, por los máximos de hoja de IRF510 e IRF540.
+#   En los 14 FET Vishay de este archivo con Rg de hoja, el máximo va de 0,37 a 1,56 veces ese valor
+#   (IRF740 e IRF820 lo superan): es un orden de magnitud, no una cota.
+#
+# Campos opcionales al agregar un MOSFET: si falta qg_nc, tf_ns, rthjc_c_w o (sin disipador) rthja_c_w, el programa
+# usa una estimación y lo avisa en el diseño (ver README, sección «Agregar MOSFETs»).
+#
+# Campos informativos (no usados por el cálculo): p_rf_typ, rf_range, notes, vgs_th_v, ft_mhz, rg_test_ohm,
+# coss_scale (factor empírico de la planilla), device_type, source, obsolete (true =
+# discontinuado; el programa avisa).
+#   rf_range   rango práctico en clase E que dan tf estimado, Qg y Rg de este archivo con un FET, 10 V de excitación
+#              (o el máximo del FET) y los drivers de la base; ver freq_range(). El programa lo recalcula
+#              con la Vdd, la potencia y Coss de cada diseño.
+#   p_rf_typ   W. «≤ x»: calculada con Vdd = 0,64·Vdss/3,56, pérdida de conducción de 10 % a 100 °C y sin pasar
+#              la corriente a 100 °C. Los demás valores son de la planilla.
+#   ft_mhz     gfs_s/(2π·ciss_pf): orden de magnitud de la fT del canal. No limita la frecuencia en clase E.
+#   notes      los comercios son los que ofrecían la pieza en diciembre de 2026; precio y stock cambian.
+#
+# Otros bloques:
+#   [buck.NOMBRE]    MOSFET para Q2 y Q3 del modulador EER. qsw_nc = Qgs2 + Qgd (carga de conmutación);
+#                    qrr_nc, vsd_v y rg_ohm de la tabla de la hoja; rds_on_ohm máximo a VGS = 10 V.
+#   [driver.NOMBRE]  drivers de compuerta de la etapa RF: ipk_a (A pico de cada canal), rthja_c_w (°C/W) y,
+#                    si trae varios, channels (se suponen en paralelo). Opcional: min_pulse_ns, pulso mínimo\n#                    que cambia la salida, máximo de hoja.
+#
+# Origen: el campo source de cada bloque. Donde dice «NO contrastado» el valor viene de la
+# planilla «4d639b7e-Mosfets.ods» o de datos previos y no se comparó con la hoja.
+
+[meta]
+schema_version = 1
+source = "4d639b7e-Mosfets.ods"
+
+[mosfet.BS170]
+package = "TO-92"
+source = "onsemi BS170/MMBF170 (ID, IDM, RthJA, Qg y Coss(v) de las figuras 9 y 10) / Vishay 70226 (Ciss, Coss, ID a 100 °C, toff)"
+vdss_v = 60
+id_a = 0.5
+rds_on_ohm = 5
+ciss_pf = 22
+ciss0_pf = 52
+coss_pf = 11
+pd_w = 0.83
+ft_mhz = 2300
+p_rf_typ = "≤0.5"
+rf_range = "0.1–33 MHz"
+tj_max_c = 150
+vgs_th_v = "0.8–3.0"
+vth_v = 2.1
+coss_scale = 0.4
+device_type = "Si-planar"
+rds_t_exp = 2.5
+notes = "QRP Class-E staple; WSPR & CW beacons 160m–20m; small SOT-23 alt. also available"
+ipm_a = 1.2
+rthja_c_w = 150
+id100_a = 0.175
+qg_nc = 1.7
+qgd_nc = 0.18
+tf_ns = 10
+rg_ohm = 22
+rg_test_ohm = 25
+ls_nh = 5
+gfs_s = 0.32
+vgs_max_v = 20
+coss_vds_v = 25
+coss_points = [[1, 41], [2, 33], [5, 23.5], [10, 17], [20, 12.5], [50, 8]]
+derived = ["tf_ns", "rg_ohm", "qgd_nc", "ciss0_pf", "ls_nh"]
+# Derivados: tf_ns = toff máximo (incluye el retardo): cota superior. rg_ohm: de toff típico (7 ns con 25 Ω) y la carga de compuerta. qgd_nc = Crss (7 pF a 10 V)·25 V. ciss0_pf = Ciss + Coss(1 V) − Coss, cota superior. ls_nh: típica del encapsulado.
+
+[mosfet.2N7000]
+package = "TO-92"
+source = "onsemi 2N7000/NDS7002A (Qg y Coss(v) de las figuras 9 y 10) / Vishay 70226 (ID a 100 °C, toff)"
+vdss_v = 60
+id_a = 0.2
+rds_on_ohm = 5
+ciss_pf = 20
+ciss0_pf = 50
+crss_pf = 4
+coss_pf = 11
+pd_w = 0.4
+ft_mhz = 2500
+p_rf_typ = "≤0.3"
+rf_range = "0.1–33 MHz"
+tj_max_c = 150
+vgs_th_v = "0.8–3.0"
+vth_v = 2.1
+coss_scale = 0.4
+device_type = "Si-planar"
+rds_t_exp = 2.5
+notes = "Similar to BS170; popular in micro-power QRP Class-E"
+ipm_a = 0.5
+rthja_c_w = 312.5
+id100_a = 0.13
+qg_nc = 1.7
+qgd_nc = 0.1
+tf_ns = 10
+rg_ohm = 22
+rg_test_ohm = 25
+ls_nh = 5
+gfs_s = 0.32
+vgs_max_v = 20
+coss_vds_v = 25
+coss_points = [[1, 41], [2, 33], [5, 23.5], [10, 17], [20, 12.5], [50, 8]]
+derived = ["tf_ns", "rg_ohm", "qgd_nc", "ciss0_pf", "ls_nh"]
+# Derivados: tf_ns = toff máximo (incluye el retardo): cota superior. rg_ohm: de toff típico (7 ns con 25 Ω) y la carga de compuerta. qgd_nc = Crss·25 V. ciss0_pf = Ciss + Coss(1 V) − Coss, cota superior. ls_nh: típica del encapsulado.
+
+[mosfet.IRF510]
+package = "TO-220"
+source = "Vishay 91015; Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 100
+id_a = 5.6
+rds_on_ohm = 0.54
+ciss_pf = 180
+ciss0_pf = 260
+crss_pf = 15
+crss0_pf = 93
+coss_pf = 81
+pd_w = 43
+ft_mhz = 1100
+p_rf_typ = "5–30"
+rf_range = "0.1–13 MHz"
+tj_max_c = 175
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+coss_scale = 0.35
+device_type = "Si-DMOS"
+rds_t_exp = 2.15
+qg_nc = 8.3
+qgs_nc = 2.3
+qgd_nc = 3.8
+tf_ns = 9.4
+rthjc_c_w = 3.5
+notes = "The classic ham MOSFET; cheap, available, used in thousands of QRP kits"
+ipm_a = 20
+id100_a = 4.0
+rg_ohm = 11.6
+rg_test_ohm = 24
+ls_nh = 7.5
+gfs_s = 1.3
+coss_points = [[1, 298], [2, 234], [5, 162], [10, 124], [20, 90], [50, 59]]
+rthja_c_w = 62
+vgs_max_v = 20
+coss_vds_v = 25
+
+[mosfet.IRF520]
+package = "TO-220"
+source = "Vishay 91017; Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 100
+id_a = 9.2
+rds_on_ohm = 0.27
+ciss_pf = 360
+ciss0_pf = 541
+crss_pf = 37
+crss0_pf = 218
+coss_pf = 150
+pd_w = 60
+ft_mhz = 1200
+p_rf_typ = "10–40"
+rf_range = "0.1–14 MHz"
+tj_max_c = 175
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+coss_scale = 0.35
+device_type = "Si-DMOS"
+rds_t_exp = 2.1
+qg_nc = 16
+qgs_nc = 4.4
+qgd_nc = 7.7
+tf_ns = 20
+rthjc_c_w = 2.5
+notes = "Higher current IRF510; good 40–80m medium-power Class-E"
+ipm_a = 37
+id100_a = 6.5
+rg_ohm = 5.0
+rg_test_ohm = 18
+ls_nh = 7.5
+gfs_s = 2.7
+coss_points = [[1, 549], [2, 432], [5, 300], [10, 226], [20, 166], [50, 110]]
+rthja_c_w = 62
+vgs_max_v = 20
+coss_vds_v = 25
+
+[mosfet.IRF530]
+package = "TO-220"
+source = "Vishay 91019; Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 100
+id_a = 14
+rds_on_ohm = 0.16
+ciss_pf = 670
+ciss0_pf = 1150
+crss_pf = 86
+crss0_pf = 513
+coss_pf = 250
+pd_w = 88
+ft_mhz = 1200
+p_rf_typ = "20–80"
+rf_range = "0.1–9.2 MHz"
+tj_max_c = 175
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+coss_scale = 0.35
+device_type = "Si-DMOS"
+rds_t_exp = 2.35
+qg_nc = 26
+qgs_nc = 5.5
+qgd_nc = 11
+tf_ns = 24
+rthjc_c_w = 1.7
+notes = "La figura 5 de la hoja 91019 Rev. D (nov. 2026) da más Coss (≈ 322 pF a 25 V) que su tabla (250 pF); se usa la figura y se informa Vds pico con ambas. Higher Coss but more power; push-pull Class-E to 80W, 80m–10m"
+ipm_a = 56
+id100_a = 10
+rg_ohm = 4.7
+rg_test_ohm = 12
+ls_nh = 7.5
+gfs_s = 5.1
+coss_points = [[1, 1284], [2, 983], [5, 673], [10, 499], [20, 358], [50, 232]]
+rthja_c_w = 62
+vgs_max_v = 20
+coss_vds_v = 25
+
+[mosfet.IRF540]
+package = "TO-220"
+source = "Vishay 91021 Rev. C; Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 100
+id_a = 28
+rds_on_ohm = 0.077
+ciss_pf = 1700
+ciss0_pf = 2470
+crss_pf = 120
+crss0_pf = 851
+coss_pf = 560
+pd_w = 150
+ft_mhz = 810
+p_rf_typ = "50–150"
+rf_range = "0.1–3.2 MHz"
+tj_max_c = 175
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+coss_scale = 0.35
+device_type = "Si-DMOS"
+rds_t_exp = 1.95
+notes = "High current; great 160m–40m; high Coss makes tuning more critical"
+ipm_a = 110
+id100_a = 20
+qg_nc = 72
+qgs_nc = 11
+qgd_nc = 32
+tf_ns = 43
+rthjc_c_w = 1.0
+rthja_c_w = 62
+rg_ohm = 3.6
+rg_test_ohm = 9.1
+ls_nh = 7.5
+gfs_s = 8.7
+vgs_max_v = 20
+coss_vds_v = 25
+coss_points = [[1, 2330], [2, 1780], [5, 1205], [10, 877], [20, 625], [30, 509], [50, 385]]
+
+[mosfet.IRFZ44N]
+package = "TO-220"
+source = "IR AUIRFZ44N PD-96378; gfs, Qgd, Crss y rds_t_exp (fig. 4) de Infineon IRFZ44NPbF"
+vdss_v = 55
+id_a = 49
+rds_on_ohm = 0.0175
+ciss_pf = 1470
+ciss0_pf = 2760
+crss_pf = 88
+coss_pf = 360
+pd_w = 94
+ft_mhz = 2100
+p_rf_typ = "50–200"
+rf_range = "0.1–3.8 MHz"
+tj_max_c = 175
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+coss_scale = 0.35
+device_type = "Si-DMOS"
+rds_t_exp = 2.05
+notes = "Excellent VLF/MF/LF (136 kHz, 472 kHz) high-power Class-E; very low Rdson"
+ipm_a = 160
+qg_nc = 63
+qgs_nc = 14
+qgd_nc = 23
+tf_ns = 45
+rthjc_c_w = 1.5
+id100_a = 35
+rthja_c_w = 62
+rg_ohm = 3.9
+rg_test_ohm = 12
+ls_nh = 7.5
+gfs_s = 19
+vgs_max_v = 20
+coss_vds_v = 25
+coss_points = [[1, 1655], [2, 1290], [5, 883], [8, 696], [20, 422], [30, 334], [50, 280]]
+derived = ["rg_ohm", "ciss0_pf"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado. ciss0_pf = Ciss + Coss(1 V) − Coss, cota superior.
+
+[mosfet.FQP13N10]
+package = "TO-220"
+source = "Fairchild FQP13N10 Rev. C1; Coss(v) de la figura 5 del FQD13N10 de onsemi (mismos valores de tabla)"
+vdss_v = 100
+id_a = 12.8
+rds_on_ohm = 0.18
+ciss_pf = 345
+ciss0_pf = 845
+crss_pf = 20
+coss_pf = 100
+pd_w = 65
+ft_mhz = 3100
+p_rf_typ = "20–60"
+rf_range = "0.1–12 MHz"
+tj_max_c = 175
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+coss_scale = 0.35
+device_type = "Si-DMOS"
+rds_t_exp = 2.3
+notes = "Popular in QRP kits; alternative to IRF530; good HF performance"
+ipm_a = 51.2
+id100_a = 9.05
+qg_nc = 12
+qgs_nc = 2.5
+qgd_nc = 5.1
+rthjc_c_w = 2.31
+tf_ns = 25
+rthja_c_w = 62.5
+rg_ohm = 8.2
+rg_test_ohm = 25
+ls_nh = 7.5
+gfs_s = 6.8
+vgs_max_v = 25
+coss_vds_v = 25
+coss_points = [[1, 600], [2, 476], [5, 320], [10, 216], [20, 117], [30, 88], [50, 71]]
+derived = ["rg_ohm", "ciss0_pf", "ls_nh"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado. ciss0_pf = Ciss + Coss(1 V) − Coss, cota superior. ls_nh: típica del encapsulado.
+
+[mosfet.RD16HHF1]
+package = "TO-220S"
+tab = "source"
+source = "Mitsubishi RD16HHF1 (mar. 2018)"
+vdss_v = 50
+id_a = 5
+ciss_pf = 51
+ciss0_pf = 75.4
+coss_pf = 41
+pd_w = 56.8
+ft_mhz = 4100
+p_rf_typ = "16"
+rf_range = "0.1–33 MHz"
+tj_max_c = 150
+vgs_th_v = "1.7–4.7"
+vth_v = 3.2
+coss_scale = 0.85
+device_type = "RF MOSFET"
+rds_t_exp = 2.3
+notes = "Reemplaza al bloque RD16HVF1, código del que no se encontró hoja. rds_on_ohm (típica) de la figura Vds–Ids a VGS = 10 V."
+ipm_a = 8.6
+id100_a = 3.2
+rds_on_ohm = 0.45
+coss_vds_v = 10
+rthjc_c_w = 2.2
+rthja_c_w = 62
+qg_nc = 1.0
+qgd_nc = 0.05
+tf_ns = 10
+rg_ohm = 2.7
+ls_nh = 3
+gfs_s = 1.3
+vgs_max_v = 10
+coss_points = [[0, 89], [1, 65.4], [2, 57.6], [5, 47.4], [10, 41], [15, 37.5], [20, 34.7]]
+derived = ["ipm_a", "id100_a", "rthja_c_w", "qg_nc", "tf_ns", "rg_ohm", "qgd_nc", "gfs_s", "ciss0_pf", "ls_nh"]
+# Derivados: ipm_a: corriente de saturación a VGS = 10 V. id100_a = id_a·√(50/125). qg_nc = 2·Ciss·10 V. tf_ns: flanco de un driver integrado. rg_ohm: parte real de Zin a 1 GHz (S11). qgd_nc: 5 % de qg_nc, cota baja. gfs_s = ipm_a/(10 V − vth_v). ciss0_pf = Ciss + Coss(1 V) − Coss, cota superior. ls_nh: típica del encapsulado.
+
+[mosfet.RD06HVF1]
+package = "TO-220S"
+tab = "source"
+source = "Mitsubishi RD06HVF1 (ene. 2006 y jun. 2019)"
+vdss_v = 50
+id_a = 3
+ciss_pf = 24.5
+ciss0_pf = 37.3
+coss_pf = 17.7
+pd_w = 27.8
+rthjc_c_w = 4.5
+ft_mhz = 3800
+p_rf_typ = "6"
+rf_range = "0.1–33 MHz"
+tj_max_c = 150
+vgs_th_v = "1.9–4.9"
+vth_v = 3.4
+coss_scale = 0.85
+device_type = "RF MOSFET"
+rds_t_exp = 2.3
+notes = "RF MOSFET de Mitsubishi para QRP. rds_on_ohm (típica) de la figura Vds–Ids a VGS = 10 V."
+ipm_a = 3.8
+id100_a = 1.9
+rds_on_ohm = 1.1
+coss_vds_v = 10
+rthja_c_w = 62
+qg_nc = 0.5
+qgd_nc = 0.025
+tf_ns = 10
+rg_ohm = 4.3
+ls_nh = 3
+gfs_s = 0.58
+vgs_max_v = 10
+coss_points = [[0, 43], [1, 30.5], [2, 26], [5, 20.8], [10, 17.7], [20, 15], [30, 13.5]]
+derived = ["ipm_a", "id100_a", "rthja_c_w", "qg_nc", "tf_ns", "rg_ohm", "qgd_nc", "gfs_s", "ciss0_pf", "ls_nh"]
+# Derivados: ipm_a: corriente de saturación a VGS = 10 V. id100_a = id_a·√(50/125). qg_nc = 2·Ciss·10 V. tf_ns: flanco de un driver integrado. rg_ohm: parte real de Zin a 175 MHz. qgd_nc: 5 % de qg_nc, cota baja. gfs_s = ipm_a/(10 V − vth_v). ciss0_pf = Ciss + Coss(1 V) − Coss, cota superior. ls_nh: típica del encapsulado.
+
+[mosfet.BLF574]
+package = "SOT539"
+tab = "source"
+source = "Ampleon BLF574 Rev. 4 (dic. 2016)"
+vdss_v = 110
+id_a = 56
+ciss_pf = 408
+ciss0_pf = 1270
+crss_pf = 3
+coss_pf = 144
+pd_w = 870
+ft_mhz = 13000
+p_rf_typ = "400–600"
+rf_range = "0.1–22 MHz"
+tj_max_c = 225
+vgs_th_v = "1.25–2.25"
+vth_v = 1.7
+coss_scale = 0.85
+device_type = "LDMOS"
+rds_t_exp = 2.3
+notes = "LDMOS doble (push-pull): los datos son de las dos secciones en paralelo, n = 1 es un encapsulado. rds_on_ohm típica, a VGS = VGS(th) + 3,75 V."
+ipm_a = 58
+id100_a = 44
+rds_on_ohm = 0.07
+coss_vds_v = 50
+rthjc_c_w = 0.23
+rthja_c_w = 40
+qg_nc = 8.2
+qgd_nc = 0.15
+tf_ns = 10
+rg_ohm = 1.6
+ls_nh = 1
+gfs_s = 34
+vgs_max_v = 11
+coss_points = [[2, 660], [5, 376], [10, 286], [20, 208], [30, 176], [50, 144]]
+derived = ["ipm_a", "id100_a", "rthja_c_w", "qg_nc", "tf_ns", "rg_ohm", "qgd_nc", "ciss0_pf", "ls_nh"]
+# Derivados: ipm_a: IDSX mínima de las dos secciones. id100_a = id_a·√(125/200). pd_w = (225 − 25)/RthJC. qg_nc = 2·Ciss·10 V. tf_ns: flanco de un driver integrado. rg_ohm: cota, de la parte real de ZS a 225 MHz. qgd_nc = Crss·50 V. ciss0_pf = Ciss + Coss(1 V) − Coss, cota superior. ls_nh: típica del encapsulado.
+
+[mosfet.IXFN55N50]
+package = "SOT-227B"
+source = "IXYS DS97502G (nov. 2004)"
+vdss_v = 500
+id_a = 55
+rds_on_ohm = 0.09
+ciss_pf = 9400
+ciss0_pf = 15000
+crss_pf = 460
+coss_pf = 1280
+pd_w = 625
+ft_mhz = 760
+p_rf_typ = "500+"
+rf_range = "0.1–0.85 MHz"
+tj_max_c = 150
+vgs_th_v = "2.5–4.5"
+vth_v = 3.5
+coss_scale = 0.35
+device_type = "Si-DMOS"
+rds_t_exp = 2.3
+notes = "500 V; módulo miniBLOC. Para VLF/LF/MF (136 kHz, 472 kHz) de alta potencia. La versión TO-264 es IXFK55N50."
+qg_nc = 330
+qgs_nc = 55
+qgd_nc = 155
+tf_ns = 45
+rthjc_c_w = 0.2
+ipm_a = 220
+id100_a = 36
+rthja_c_w = 40
+rg_ohm = 1.5
+rg_test_ohm = 1
+ls_nh = 5
+gfs_s = 45
+vgs_max_v = 20
+coss_vds_v = 25
+coss_points = [[1, 6870], [2.5, 4400], [5, 3200], [10, 2120], [15, 1670], [25, 1205], [40, 924]]
+derived = ["rthja_c_w", "rg_ohm", "ciss0_pf", "ls_nh"]
+# Derivados: id100_a de la figura 5. rthja_c_w: típica de un encapsulado grande. rg_ohm: del ajuste Rg–Ciss del encabezado. ciss0_pf = Ciss + Coss(1 V) − Coss, cota superior. ls_nh: típica del encapsulado.
+
+[mosfet.2SK2231]
+package = "PW-Mold (SMD)"
+source = "Toshiba 2SK2231 (feb. 2010)"
+vdss_v = 60
+id_a = 5
+rds_on_ohm = 0.16
+ciss_pf = 370
+ciss0_pf = 640
+crss_pf = 60
+coss_pf = 180
+pd_w = 20
+ft_mhz = 2200
+p_rf_typ = "10–20"
+rf_range = "0.1–13 MHz"
+tj_max_c = 150
+vgs_th_v = "0.8–2.0"
+vth_v = 1.4
+coss_scale = 0.35
+device_type = "Si-DMOS"
+rds_t_exp = 2.3
+notes = "MOSFET de conmutación de 60 V. Toshiba anuncia su discontinuación."
+ipm_a = 20
+coss_vds_v = 10
+qg_nc = 12
+qgs_nc = 8
+qgd_nc = 4
+tf_ns = 55
+id100_a = 3.2
+rthjc_c_w = 6.25
+rthja_c_w = 125
+rg_ohm = 8
+ls_nh = 5
+gfs_s = 5
+vgs_max_v = 20
+coss_points = [[1, 450], [3, 277], [10, 170], [30, 104], [60, 74]]
+derived = ["id100_a", "rg_ohm", "ciss0_pf", "ls_nh"]
+# Derivados: id100_a = id_a·√(50/125). rg_ohm: del ajuste Rg–Ciss del encabezado. ciss0_pf = Ciss + Coss(1 V) − Coss, cota superior. ls_nh: típica del encapsulado.
+
+[mosfet.MRF101AN]
+package = "TO-220"
+tab = "source"
+source = "NXP MRF101AN Rev. 1"
+vdss_v = 133
+id_a = 10
+ipm_a = 20
+ciss_pf = 149
+ciss0_pf = 263
+crss_pf = 0.96
+coss_pf = 43.4
+pd_w = 182
+ft_mhz = 7600
+p_rf_typ = "100"
+rf_range = "0.1–33 MHz"
+tj_max_c = 175
+vgs_th_v = "1.7–2.7"
+vth_v = 2.2
+coss_scale = 0.85
+device_type = "LDMOS"
+rds_t_exp = 2.3
+notes = "LDMOS de HF/VHF de NXP. rds_on_ohm típica (0,45 V a 1 A con VGS = 10 V)."
+coss_vds_v = 50
+id100_a = 7.1
+rds_on_ohm = 0.45
+rthjc_c_w = 1.1
+rthja_c_w = 62
+qg_nc = 3.0
+qgd_nc = 0.05
+tf_ns = 10
+rg_ohm = 2.1
+ls_nh = 2
+gfs_s = 7.1
+vgs_max_v = 10
+coss_points = [[0, 188], [2, 131], [5, 103], [10, 85], [15, 65], [20, 57.6], [30, 51], [50, 44]]
+derived = ["id_a", "ipm_a", "id100_a", "rthja_c_w", "qg_nc", "tf_ns", "rg_ohm", "qgd_nc", "ciss0_pf", "ls_nh"]
+# Derivados: La hoja no da corriente máxima: id_a es la que, con Rds(on) caliente, queda bajo P_D, e ipm_a el doble. id100_a = id_a·√(75/150). qg_nc = 2·Ciss·10 V. tf_ns: flanco de un driver integrado. rg_ohm: cota, de la parte real de Zsource a 230 MHz. qgd_nc = Crss·50 V. ciss0_pf = Ciss + Coss(1 V) − Coss, cota superior. ls_nh: típica del encapsulado.
+
+[mosfet.IRFP250]
+package = "TO-247"
+source = "Vishay 91212 Rev. C; Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 200
+id_a = 30
+rds_on_ohm = 0.085
+ciss_pf = 2800
+ciss0_pf = 5350
+crss_pf = 230
+crss0_pf = 2640
+coss_pf = 780
+pd_w = 190
+ft_mhz = 680
+p_rf_typ = "80–150"
+rf_range = "0.1–2.6 MHz"
+tj_max_c = 150
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+coss_scale = 0.35
+device_type = "Si-DMOS"
+rds_t_exp = 2.55
+notes = "200V rating gives headroom at high Vcc; popular in medium-power 160m–80m designs"
+ipm_a = 120
+id100_a = 19
+qg_nc = 140
+qgs_nc = 28
+qgd_nc = 74
+tf_ns = 62
+rthjc_c_w = 0.65
+rthja_c_w = 40
+rg_ohm = 2.8
+rg_test_ohm = 6.2
+ls_nh = 13
+gfs_s = 12
+vgs_max_v = 20
+coss_vds_v = 25
+coss_points = [[1, 4760], [2, 3500], [5, 2260], [8, 1765], [20, 983], [30, 626], [50, 435]]
+derived = ["rg_ohm"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado.
+
+[mosfet.VN66AF]
+package = "TO-202"
+source = "Vishay 70201 (VN66AFD, misma familia en TO-220SD); no se encontró la hoja del VN66AF en TO-202"
+vdss_v = 60
+id_a = 1.46
+rds_on_ohm = 3
+ciss_pf = 35
+ciss0_pf = 124
+crss_pf = 6
+coss_pf = 25
+pd_w = 15
+ft_mhz = 1600
+p_rf_typ = "2–5"
+rf_range = "0.1–33 MHz"
+tj_max_c = 150
+vgs_th_v = "0.8–2.5"
+vth_v = 1.6
+coss_scale = 0.4
+device_type = "Si-planar"
+rds_t_exp = 2.5
+obsolete = true
+notes = "Obsoleto. MOSFET de RF de Siliconix; para diseños nuevos usar BS170 o 2N7000."
+ipm_a = 3
+id100_a = 0.92
+qg_nc = 0.47
+qgd_nc = 0.15
+tf_ns = 4.6
+rthjc_c_w = 8.3
+rthja_c_w = 62
+rg_ohm = 27
+rg_test_ohm = 25
+ls_nh = 5
+gfs_s = 0.35
+vgs_max_v = 30
+coss_vds_v = 25
+coss_points = [[1.4, 100], [2.5, 80], [5, 60], [10, 43], [20, 28.8], [30, 23], [50, 18]]
+derived = ["rthja_c_w", "rg_ohm", "qgd_nc", "ciss0_pf", "ls_nh"]
+# Derivados: tf_ns a 0,5 A con RG = 25 Ω, de la figura. rthja_c_w: típica del encapsulado. rg_ohm: del ajuste Rg–Ciss del encabezado. qgd_nc = Crss·25 V. ciss0_pf = Ciss + Coss(1 V) − Coss, cota superior. ls_nh: típica del encapsulado.
+
+[mosfet.IRF630]
+package = "TO-220"
+source = "Vishay 91031; Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 200
+id_a = 9.0
+rds_on_ohm = 0.40
+coss_pf = 240
+qg_nc = 43
+qgs_nc = 7
+qgd_nc = 23
+tf_ns = 20
+rthjc_c_w = 1.7
+notes = "200 V; Coss alta a Vds baja. La versión IRF630N tiene menos."
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+ft_mhz = 760
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤75"
+rf_range = "0.1–7.4 MHz"
+ipm_a = 36
+id100_a = 5.7
+ciss_pf = 800
+ciss0_pf = 1460
+crss_pf = 74
+crss0_pf = 730
+pd_w = 74
+rg_ohm = 3.3
+rg_test_ohm = 12
+ls_nh = 7.5
+gfs_s = 3.8
+coss_points = [[1, 1336], [2, 1006], [5, 658], [10, 453], [20, 283], [30, 194], [50, 147]]
+rthja_c_w = 62
+vgs_max_v = 20
+coss_vds_v = 25
+tj_max_c = 150
+rds_t_exp = 2.35
+
+[mosfet.IRF640]
+package = "TO-220"
+source = "Vishay 91036; Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 200
+id_a = 18.0
+rds_on_ohm = 0.18
+coss_pf = 430
+qg_nc = 70
+qgs_nc = 13
+qgd_nc = 39
+tf_ns = 36
+rthjc_c_w = 1.0
+notes = "200 V; Coss alta a Vds baja. La versión IRF640N tiene menos."
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+ft_mhz = 820
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤165"
+rf_range = "0.1–4.2 MHz"
+pd_w = 125
+tj_max_c = 150
+ipm_a = 72
+id100_a = 11
+ciss_pf = 1300
+ciss0_pf = 2490
+crss_pf = 130
+crss0_pf = 1290
+rg_ohm = 3.6
+rg_test_ohm = 9.1
+ls_nh = 7.5
+gfs_s = 6.7
+coss_points = [[1, 2325], [2, 1739], [5, 1142], [10, 789], [20, 493], [30, 327], [50, 244]]
+rthja_c_w = 62
+vgs_max_v = 20
+coss_vds_v = 25
+rds_t_exp = 2.2
+
+[mosfet.IRFZ24N]
+package = "TO-220"
+source = "Infineon IRFZ24NPbF; Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 55
+id_a = 17
+id100_a = 12
+ipm_a = 68
+rds_on_ohm = 0.07
+rds_t_exp = 1.9
+ciss_pf = 370
+ciss0_pf = 560
+crss_pf = 65
+crss0_pf = 242
+coss_pf = 140
+coss_vds_v = 25
+coss_points = [[1, 485], [2, 385], [5, 274], [10, 208], [15, 176], [20, 155], [25, 141], [30, 130], [50, 103]]
+qg_nc = 20
+qgs_nc = 5.3
+qgd_nc = 7.6
+tf_ns = 27
+rg_ohm = 8
+rg_test_ohm = 24
+ls_nh = 7.5
+gfs_s = 4.5
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 45
+tj_max_c = 175
+rthjc_c_w = 3.3
+rthja_c_w = 62
+ft_mhz = 1900
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤39"
+rf_range = "0.1–7.6 MHz"
+notes = "55 V, compuerta liviana; 12 V de alimentación. Venta en Argentina (dic. 2026): IT&T Argentina, Mercado Libre."
+derived = ["rg_ohm"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado (no es una cota). tf_ns medido con RG = 24 Ω en la hoja. rthjc_c_w = 1/0,30 W/°C (factor de reducción de la hoja).
+
+[mosfet.IRF3205]
+package = "TO-220"
+source = "Infineon IRF3205PbF Rev. 2.1 (jul. 2026); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 55
+id_a = 110
+id100_a = 80
+ipm_a = 390
+rds_on_ohm = 0.008
+rds_t_exp = 1.9
+ciss_pf = 3247
+ciss0_pf = 4670
+crss_pf = 211
+crss0_pf = 1740
+coss_pf = 781
+coss_vds_v = 25
+coss_points = [[1, 3716], [2, 2914], [5, 1908], [10, 1387], [15, 1096], [20, 918], [25, 789], [30, 701], [44, 561]]
+qg_nc = 146
+qgs_nc = 35
+qgd_nc = 54
+tf_ns = 65
+rg_ohm = 2.6
+rg_test_ohm = 4.5
+ls_nh = 7.5
+gfs_s = 44
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 200
+tj_max_c = 175
+rthjc_c_w = 0.75
+rthja_c_w = 62
+ft_mhz = 2200
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤340"
+rf_range = "0.1–1.8 MHz"
+notes = "55 V, Ron muy baja y Qg alta: 2200 y 630 m con 12 V. Venta en Argentina (dic. 2026): GM Electrónica, Mercado Libre."
+derived = ["rg_ohm"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado (no es una cota). tf_ns medido con RG = 4,5 Ω en la hoja.
+
+[mosfet.IRF520N]
+package = "TO-220"
+source = "Infineon IRF520NPbF Rev. 2.1 (jul. 2026); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 100
+id_a = 9.7
+id100_a = 6.8
+ipm_a = 38
+rds_on_ohm = 0.2
+rds_t_exp = 2.3
+ciss_pf = 330
+ciss0_pf = 521
+crss_pf = 54
+crss0_pf = 236
+coss_pf = 92
+coss_vds_v = 25
+coss_points = [[1, 371], [2, 277], [5, 191], [10, 141], [15, 117], [20, 102], [25, 92.8], [30, 85.1], [50, 67.1]]
+qg_nc = 25
+qgs_nc = 4.8
+qgd_nc = 11
+tf_ns = 23
+rg_ohm = 8.4
+rg_test_ohm = 22
+ls_nh = 7.5
+gfs_s = 2.7
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 48
+tj_max_c = 175
+rthjc_c_w = 3.1
+rthja_c_w = 62
+ft_mhz = 1300
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤41"
+rf_range = "0.1–5.8 MHz"
+notes = "Versión N del IRF520: menos Coss y Ron. Venta en Argentina (dic. 2026): Mercado Libre."
+derived = ["rg_ohm"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado (no es una cota). tf_ns medido con RG = 22 Ω en la hoja.
+
+[mosfet.IRF530N]
+package = "TO-220"
+source = "Infineon IRF530NPbF Rev. 2.1 (jul. 2026); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 100
+id_a = 17
+id100_a = 12
+ipm_a = 60
+rds_on_ohm = 0.09
+rds_t_exp = 2.6
+ciss_pf = 920
+ciss0_pf = 1260
+crss_pf = 19
+crss0_pf = 385
+coss_pf = 130
+coss_vds_v = 25
+coss_points = [[1, 866], [2, 645], [5, 410], [10, 259], [15, 179], [20, 150], [25, 135], [30, 129], [50, 112]]
+qg_nc = 37
+qgs_nc = 7.2
+qgd_nc = 11
+tf_ns = 25
+rg_ohm = 5
+rg_test_ohm = 12
+ls_nh = 7.5
+gfs_s = 12
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 70
+tj_max_c = 175
+rthjc_c_w = 2.15
+rthja_c_w = 62
+ft_mhz = 2100
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤85"
+rf_range = "0.1–5.8 MHz"
+notes = "Versión N del IRF530: menos Ron y la mitad de Coss. Venta en Argentina (dic. 2026): Mercado Libre."
+derived = ["rg_ohm"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado (no es una cota). tf_ns medido con RG = 12 Ω en la hoja.
+
+[mosfet.IRF540N]
+package = "TO-220"
+source = "Infineon IRF540NPbF Rev. 2.1 (jul. 2026); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 100
+id_a = 33
+id100_a = 23
+ipm_a = 110
+rds_on_ohm = 0.044
+rds_t_exp = 2.6
+ciss_pf = 1960
+ciss0_pf = 2620
+crss_pf = 40
+crss0_pf = 770
+coss_pf = 250
+coss_vds_v = 25
+coss_points = [[1, 1721], [2, 1286], [5, 815], [10, 511], [15, 341], [20, 282], [25, 255], [30, 244], [50, 207]]
+qg_nc = 71
+qgs_nc = 14
+qgd_nc = 21
+tf_ns = 35
+rg_ohm = 3.3
+rg_test_ohm = 5.1
+ls_nh = 7.5
+gfs_s = 21
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 130
+tj_max_c = 175
+rthjc_c_w = 1.15
+rthja_c_w = 62
+ft_mhz = 1700
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤170"
+rf_range = "0.1–3 MHz"
+notes = "Versión N del IRF540: menos de la mitad de Coss. Venta en Argentina (dic. 2026): GM Electrónica, Mercado Libre."
+derived = ["rg_ohm"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado (no es una cota). tf_ns medido con RG = 5,1 Ω en la hoja.
+
+[mosfet.IRF610]
+package = "TO-220"
+source = "Vishay 91023 Rev. C (ago. 2021); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 200
+id_a = 3.3
+id100_a = 2.1
+ipm_a = 10
+rds_on_ohm = 1.5
+rds_t_exp = 2.7
+ciss_pf = 140
+ciss0_pf = 258
+crss_pf = 15
+crss0_pf = 134
+coss_pf = 53
+coss_vds_v = 25
+coss_points = [[1, 268], [2, 205], [5, 135], [10, 94.6], [15, 74.2], [20, 61.3], [25, 52.1], [30, 46.0], [50, 30.8]]
+qg_nc = 8.2
+qgs_nc = 1.8
+qgd_nc = 4.5
+tf_ns = 8.9
+rg_ohm = 10.2
+rg_test_ohm = 24
+ls_nh = 7.5
+gfs_s = 0.8
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 36
+tj_max_c = 150
+rthjc_c_w = 3.5
+rthja_c_w = 62
+ft_mhz = 910
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤20"
+rf_range = "0.1–15 MHz"
+notes = "200 V con muy poca Coss: QRP y potencia media con Vdd de 24 a 40 V. Venta en Argentina (dic. 2026): GM Electrónica."
+# Derivados: tf_ns medido con RG = 24 Ω en la hoja.
+
+[mosfet.IRF620]
+package = "TO-220"
+source = "Vishay 91027 Rev. C (ago. 2021); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 200
+id_a = 5.2
+id100_a = 3.3
+ipm_a = 18
+rds_on_ohm = 0.8
+rds_t_exp = 2.35
+ciss_pf = 260
+ciss0_pf = 478
+crss_pf = 30
+crss0_pf = 265
+coss_pf = 100
+coss_vds_v = 25
+coss_points = [[1, 481], [2, 372], [5, 250], [10, 174], [15, 136], [20, 109], [25, 90.3], [30, 76.6], [50, 57.6]]
+qg_nc = 14
+qgs_nc = 3
+qgd_nc = 7.9
+tf_ns = 13
+rg_ohm = 3.5
+rg_test_ohm = 18
+ls_nh = 7.5
+gfs_s = 1.5
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 50
+tj_max_c = 150
+rthjc_c_w = 2.5
+rthja_c_w = 62
+ft_mhz = 920
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤40"
+rf_range = "0.1–22 MHz"
+notes = "200 V, Coss baja; entre IRF610 e IRF630. Venta en Argentina (dic. 2026): GM Electrónica."
+# Derivados: tf_ns medido con RG = 18 Ω en la hoja.
+
+[mosfet.IRF630N]
+package = "TO-220"
+source = "Infineon IRF630NPbF Rev. 2.1 (jul. 2026); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 200
+id_a = 9.3
+id100_a = 6.5
+ipm_a = 37
+rds_on_ohm = 0.3
+rds_t_exp = 2.75
+ciss_pf = 575
+ciss0_pf = 929
+crss_pf = 25
+crss0_pf = 406
+coss_pf = 89
+coss_vds_v = 25
+coss_points = [[1, 728], [2, 557], [5, 357], [10, 224], [15, 132], [20, 102], [25, 91.7], [30, 81.8], [50, 63.0], [80, 49.0], [100, 44.6], [150, 36.8]]
+qg_nc = 35
+qgs_nc = 6.5
+qgd_nc = 17
+tf_ns = 15
+rg_ohm = 6.3
+rg_test_ohm = 13
+ls_nh = 7.5
+gfs_s = 4.9
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 82
+tj_max_c = 175
+rthjc_c_w = 1.83
+rthja_c_w = 62
+ft_mhz = 1400
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤98"
+rf_range = "0.1–5.3 MHz"
+notes = "Versión N del IRF630: Coss mucho menor sobre 15 V. Venta en Argentina (dic. 2026): Mercado Libre."
+derived = ["rg_ohm"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado (no es una cota). tf_ns medido con RG = 13 Ω en la hoja.
+
+[mosfet.IRF640N]
+package = "TO-220"
+source = "Infineon IRF640NPbF Rev. 2.1 (jul. 2026); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 200
+id_a = 18
+id100_a = 13
+ipm_a = 72
+rds_on_ohm = 0.15
+rds_t_exp = 2.65
+ciss_pf = 1160
+ciss0_pf = 1950
+crss_pf = 53
+crss0_pf = 898
+coss_pf = 185
+coss_vds_v = 25
+coss_points = [[1, 1544], [2, 1186], [5, 785], [10, 481], [15, 294], [20, 218], [25, 188], [30, 170], [50, 131], [80, 106], [100, 93.9], [150, 77.4]]
+qg_nc = 67
+qgs_nc = 11
+qgd_nc = 33
+tf_ns = 5.5
+rg_ohm = 4.4
+rg_test_ohm = 2.5
+ls_nh = 7.5
+gfs_s = 6.8
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 150
+tj_max_c = 175
+rthjc_c_w = 1
+rthja_c_w = 62
+ft_mhz = 930
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤200"
+rf_range = "0.1–3.8 MHz"
+notes = "Versión N del IRF640. tf de hoja muy corto porque se mide con RG = 2,5 Ω; exige un driver fuerte. Venta en Argentina (dic. 2026): GM Electrónica, CD Electrónica, Mercado Libre."
+derived = ["rg_ohm"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado (no es una cota). tf_ns medido con RG = 2,5 Ω en la hoja.
+
+[mosfet.IRFP240]
+package = "TO-247"
+source = "Vishay 91210 Rev. C (ene. 2022); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 200
+id_a = 20
+id100_a = 12
+ipm_a = 80
+rds_on_ohm = 0.18
+rds_t_exp = 2.15
+ciss_pf = 1300
+ciss0_pf = 2500
+crss_pf = 130
+crss0_pf = 1290
+coss_pf = 400
+coss_vds_v = 25
+coss_points = [[1, 2353], [2, 1762], [5, 1105], [10, 787], [15, 610], [20, 495], [25, 407], [30, 345], [50, 249]]
+qg_nc = 70
+qgs_nc = 13
+qgd_nc = 39
+tf_ns = 36
+rg_ohm = 4.1
+rg_test_ohm = 9.1
+ls_nh = 13
+gfs_s = 6.9
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 150
+tj_max_c = 150
+rthjc_c_w = 0.83
+rthja_c_w = 40
+ft_mhz = 840
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤190"
+rf_range = "0.1–3.8 MHz"
+notes = "200 V en TO-247; popular en audio, fácil de conseguir. Venta en Argentina (dic. 2026): GM Electrónica, CD Electrónica, Mercado Libre."
+derived = ["rg_ohm"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado (no es una cota). tf_ns medido con RG = 9,1 Ω en la hoja.
+
+[mosfet.IRFP250N]
+package = "TO-247"
+source = "Infineon IRFP250NPbF Rev. 2.1 (oct. 2024); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 200
+id_a = 30
+id100_a = 21
+ipm_a = 120
+rds_on_ohm = 0.075
+rds_t_exp = 2.8
+ciss_pf = 2159
+ciss0_pf = 4200
+crss_pf = 83
+crss0_pf = 1570
+coss_pf = 315
+coss_vds_v = 25
+coss_points = [[1, 2782], [2, 2140], [5, 1376], [10, 865], [15, 571], [20, 383], [25, 329], [30, 297], [50, 223], [80, 177], [100, 160], [150, 129]]
+qg_nc = 123
+qgs_nc = 21
+qgd_nc = 57
+tf_ns = 33
+rg_ohm = 3.2
+rg_test_ohm = 3.9
+ls_nh = 13
+gfs_s = 17
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 214
+tj_max_c = 175
+rthjc_c_w = 0.7
+rthja_c_w = 40
+ft_mhz = 1300
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤390"
+rf_range = "0.1–2.4 MHz"
+notes = "Versión N del IRFP250. Venta en Argentina (dic. 2026): GM Electrónica."
+derived = ["rg_ohm"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado (no es una cota). tf_ns medido con RG = 3,9 Ω en la hoja.
+
+[mosfet.IRFP260N]
+package = "TO-247"
+source = "Infineon IRFP260NPbF Rev. 2.1 (oct. 2024); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 200
+id_a = 50
+id100_a = 35
+ipm_a = 200
+rds_on_ohm = 0.04
+rds_t_exp = 2.7
+ciss_pf = 4057
+ciss0_pf = 6630
+crss_pf = 161
+crss0_pf = 3020
+coss_pf = 603
+coss_vds_v = 25
+coss_points = [[1, 5402], [2, 4124], [5, 2627], [10, 1616], [15, 940], [20, 702], [25, 614], [30, 549], [50, 424], [80, 340], [100, 303], [150, 245]]
+qg_nc = 234
+qgs_nc = 38
+qgd_nc = 110
+tf_ns = 48
+rg_ohm = 2.3
+rg_test_ohm = 1.8
+ls_nh = 13
+gfs_s = 27
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 300
+tj_max_c = 175
+rthjc_c_w = 0.5
+rthja_c_w = 40
+ft_mhz = 1100
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤750"
+rf_range = "0.1–1.2 MHz"
+notes = "200 V y 50 A para LF y MF de alta potencia; Qg alta. Venta en Argentina (dic. 2026): GM Electrónica."
+derived = ["rg_ohm"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado (no es una cota). tf_ns medido con RG = 1,8 Ω en la hoja.
+
+[mosfet.IRF720]
+package = "TO-220"
+source = "Vishay 91043 Rev. D (ago. 2021); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 400
+id_a = 3.3
+id100_a = 2.1
+ipm_a = 13
+rds_on_ohm = 1.8
+rds_t_exp = 2.75
+ciss_pf = 410
+ciss0_pf = 738
+crss_pf = 47
+crss0_pf = 397
+coss_pf = 120
+coss_vds_v = 25
+coss_points = [[1, 657], [2, 501], [5, 335], [10, 227], [15, 183], [20, 147], [25, 112], [28, 92.6], [30, 81.1], [50, 49.3]]
+qg_nc = 20
+qgs_nc = 3.3
+qgd_nc = 11
+tf_ns = 13
+rg_ohm = 7.3
+rg_test_ohm = 18
+ls_nh = 7.5
+gfs_s = 1.7
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 50
+tj_max_c = 150
+rthjc_c_w = 2.5
+rthja_c_w = 62
+ft_mhz = 660
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤66"
+rf_range = "0.1–8.2 MHz"
+notes = "400 V para Vdd alta y corriente baja. Venta en Argentina (dic. 2026): GM Electrónica."
+# Derivados: tf_ns medido con RG = 18 Ω en la hoja.
+
+[mosfet.IRF730]
+package = "TO-220"
+source = "Vishay 91047 Rev. D (ago. 2021); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 400
+id_a = 5.5
+id100_a = 3.5
+ipm_a = 22
+rds_on_ohm = 1
+rds_t_exp = 2.6
+ciss_pf = 700
+ciss0_pf = 1320
+crss_pf = 64
+crss0_pf = 680
+coss_pf = 170
+coss_vds_v = 25
+coss_points = [[1, 1140], [2, 870], [5, 580], [10, 410], [15, 314], [20, 248], [25, 175], [28, 141], [30, 126], [50, 85.0]]
+qg_nc = 38
+qgs_nc = 5.7
+qgd_nc = 22
+tf_ns = 14
+rg_ohm = 2.3
+rg_test_ohm = 12
+ls_nh = 7.5
+gfs_s = 2.9
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 74
+tj_max_c = 150
+rthjc_c_w = 1.7
+rthja_c_w = 62
+ft_mhz = 660
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤120"
+rf_range = "0.1–10 MHz"
+notes = "400 V; Vdd de 50 a 90 V en 160 y 80 m. Venta en Argentina (dic. 2026): Elemon, GM Electrónica, Mercado Libre."
+# Derivados: tf_ns medido con RG = 12 Ω en la hoja.
+
+[mosfet.IRF740]
+package = "TO-220"
+source = "Vishay 91054 Rev. D (ago. 2021); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 400
+id_a = 10
+id100_a = 6.3
+ipm_a = 40
+rds_on_ohm = 0.55
+rds_t_exp = 2.55
+ciss_pf = 1400
+ciss0_pf = 2200
+crss_pf = 120
+crss0_pf = 1030
+coss_pf = 330
+coss_vds_v = 25
+coss_points = [[1, 1959], [2, 1425], [5, 907], [10, 608], [15, 435], [20, 276], [25, 219], [30, 198], [50, 140]]
+qg_nc = 63
+qgs_nc = 9
+qgd_nc = 32
+tf_ns = 24
+rg_ohm = 5.9
+rg_test_ohm = 9.1
+ls_nh = 7.5
+gfs_s = 5.8
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 125
+tj_max_c = 150
+rthjc_c_w = 1
+rthja_c_w = 62
+ft_mhz = 660
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤220"
+rf_range = "0.1–3.1 MHz"
+notes = "400 V; MF y 160 m con Vdd alta. La figura 5 de la hoja da menos Coss a 25 V que su tabla. Venta en Argentina (dic. 2026): GM Electrónica, Mercado Libre."
+# Derivados: tf_ns medido con RG = 9,1 Ω en la hoja.
+
+[mosfet.IRF820]
+package = "TO-220"
+source = "Vishay 91059 Rev. D (ago. 2021); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 500
+id_a = 2.5
+id100_a = 1.6
+ipm_a = 8
+rds_on_ohm = 3
+rds_t_exp = 2.6
+ciss_pf = 360
+ciss0_pf = 691
+crss_pf = 37
+crss0_pf = 377
+coss_pf = 92
+coss_vds_v = 25
+coss_points = [[1, 606], [2, 464], [5, 310], [10, 214], [15, 162], [20, 126], [25, 81.1], [28, 54.3], [30, 50.4], [50, 34.9]]
+qg_nc = 24
+qgs_nc = 3.3
+qgd_nc = 13
+tf_ns = 16
+rg_ohm = 12.6
+rg_test_ohm = 18
+ls_nh = 7.5
+gfs_s = 1.5
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 50
+tj_max_c = 150
+rthjc_c_w = 2.5
+rthja_c_w = 62
+ft_mhz = 660
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤64"
+rf_range = "0.1–4.2 MHz"
+notes = "500 V, Coss baja; corriente muy limitada. La figura 5 de la hoja da algo menos de Coss a 25 V que su tabla. Venta en Argentina (dic. 2026): GM Electrónica."
+# Derivados: tf_ns medido con RG = 18 Ω en la hoja.
+
+[mosfet.IRF830]
+package = "TO-220"
+source = "Vishay 91063 Rev. D (ago. 2021); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 500
+id_a = 4.5
+id100_a = 2.9
+ipm_a = 18
+rds_on_ohm = 1.5
+rds_t_exp = 2.3
+ciss_pf = 610
+ciss0_pf = 1230
+crss_pf = 68
+crss0_pf = 682
+coss_pf = 160
+coss_vds_v = 25
+coss_points = [[1, 1075], [2, 820], [5, 554], [10, 382], [15, 292], [20, 223], [25, 148], [28, 108], [30, 93.3], [50, 70.4]]
+qg_nc = 38
+qgs_nc = 5
+qgd_nc = 22
+tf_ns = 16
+rg_ohm = 2.7
+rg_test_ohm = 12
+ls_nh = 7.5
+gfs_s = 2.5
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 74
+tj_max_c = 150
+rthjc_c_w = 1.7
+rthja_c_w = 62
+ft_mhz = 650
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤140"
+rf_range = "0.1–9.7 MHz"
+notes = "500 V; AM en 160 y 80 m con Vdd alta. Venta en Argentina (dic. 2026): GM Electrónica, Mercado Libre."
+# Derivados: tf_ns medido con RG = 12 Ω en la hoja.
+
+[mosfet.IRF840]
+package = "TO-220"
+source = "Vishay 91070 Rev. E (ago. 2021); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 500
+id_a = 8
+id100_a = 5.1
+ipm_a = 32
+rds_on_ohm = 0.85
+rds_t_exp = 2.35
+ciss_pf = 1300
+ciss0_pf = 2340
+crss_pf = 120
+crss0_pf = 1180
+coss_pf = 310
+coss_vds_v = 25
+coss_points = [[1, 1969], [2, 1438], [5, 891], [10, 596], [15, 417], [20, 246], [25, 189], [30, 166], [50, 130]]
+qg_nc = 63
+qgs_nc = 9.3
+qgd_nc = 32
+tf_ns = 20
+rg_ohm = 2.8
+rg_test_ohm = 9.1
+ls_nh = 7.5
+gfs_s = 4.9
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 125
+tj_max_c = 150
+rthjc_c_w = 1
+rthja_c_w = 62
+ft_mhz = 600
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤240"
+rf_range = "0.1–5 MHz"
+notes = "500 V; clásico de MF, 160 y 80 m con Vdd alta. La figura 5 de la hoja da menos Coss a 25 V que su tabla. Venta en Argentina (dic. 2026): GM Electrónica, Mercado Libre."
+# Derivados: tf_ns medido con RG = 9,1 Ω en la hoja.
+
+[mosfet.IRFP460]
+package = "TO-247"
+source = "Vishay 91237 Rev. B (ene. 2022); Coss(v), Ciss y Crss a 1 V de la figura 5 y rds_t_exp de la figura 4"
+vdss_v = 500
+id_a = 20
+id100_a = 13
+ipm_a = 80
+rds_on_ohm = 0.27
+rds_t_exp = 2.65
+ciss_pf = 4200
+ciss0_pf = 9020
+crss_pf = 350
+crss0_pf = 4410
+coss_pf = 870
+coss_vds_v = 25
+coss_points = [[1, 6950], [2, 5189], [5, 3303], [10, 2207], [15, 1664], [20, 1296], [25, 856], [28, 601], [30, 531], [50, 370]]
+qg_nc = 210
+qgs_nc = 29
+qgd_nc = 110
+tf_ns = 58
+rg_ohm = 2.2
+rg_test_ohm = 4.3
+ls_nh = 13
+gfs_s = 13
+vgs_max_v = 20
+vgs_th_v = "2.0–4.0"
+vth_v = 3
+pd_w = 280
+tj_max_c = 150
+rthjc_c_w = 0.45
+rthja_c_w = 40
+ft_mhz = 490
+coss_scale = 0.35
+device_type = "Si-DMOS"
+p_rf_typ = "≤700"
+rf_range = "0.1–1.5 MHz"
+notes = "500 V en TO-247 para LF y MF de alta potencia; Qg alta. Venta en Argentina (dic. 2026): GM Electrónica, Mercado Libre."
+derived = ["rg_ohm"]
+# Derivados: rg_ohm: del ajuste Rg–Ciss del encabezado (no es una cota). tf_ns medido con RG = 4,3 Ω en la hoja.
+
+# --- MOSFET del modulador EER (Q2 y Q3) ---
+
+[buck.Si2308BDS]
+package = "SOT-23"
+source = "Vishay 69958; qsw_nc estimado, confirmar Qg y Qgd en la hoja"
+vdss_v = 60
+id100_a = 1.5
+rds_on_ohm = 0.156
+qg_nc = 4.5
+qsw_nc = 1.3
+coss_pf = 26
+coss_vds_v = 30
+qrr_nc = 10
+vsd_v = 0.8
+rg_ohm = 2.8
+rthja_c_w = 130
+tj_max_c = 150
+
+[buck.CSD18537NKCS]
+package = "TO-220"
+source = "TI SLPS390B; qsw_nc = Qgd + Qgs − Qg(th)"
+vdss_v = 60
+id100_a = 39
+rds_on_ohm = 0.014
+qg_nc = 14
+qsw_nc = 4.2
+coss_pf = 136
+coss_vds_v = 30
+qrr_nc = 77
+vsd_v = 0.9
+rg_ohm = 5.5
+rthjc_c_w = 1.6
+rthja_c_w = 62
+tj_max_c = 175
+
+[buck.IRFB4212]
+package = "TO-220"
+source = "Infineon/IR IRFB4212PbF; tensión de medida de Coss supuesta"
+vdss_v = 100
+id100_a = 13
+rds_on_ohm = 0.0725
+qg_nc = 15
+qsw_nc = 8.3
+coss_pf = 66
+coss_vds_v = 50
+qrr_nc = 69
+vsd_v = 1.3
+rg_ohm = 2.2
+rthjc_c_w = 2.5
+rthja_c_w = 62
+tj_max_c = 175
+
+[buck.CSD19533KCS]
+package = "TO-220"
+source = "TI SLPS482C; qsw_nc = Qgd + Qgs − Qg(th)"
+vdss_v = 100
+id100_a = 61
+rds_on_ohm = 0.0105
+qg_nc = 27
+qsw_nc = 10.5
+coss_pf = 395
+coss_vds_v = 50
+qrr_nc = 211
+vsd_v = 0.9
+rg_ohm = 1.2
+rthjc_c_w = 0.8
+rthja_c_w = 62
+tj_max_c = 175
+
+[buck.IRFB4019]
+package = "TO-220"
+source = "Infineon IRFB4019 Rev. 2.1"
+vdss_v = 150
+id100_a = 12
+rds_on_ohm = 0.095
+qg_nc = 13
+qsw_nc = 5.1
+coss_pf = 74
+coss_vds_v = 50
+qrr_nc = 160
+vsd_v = 1.3
+rg_ohm = 2.4
+rthjc_c_w = 1.88
+rthja_c_w = 62
+tj_max_c = 175
+
+[buck.IRFB5620]
+package = "TO-220"
+source = "Infineon IRFB5620PbF; tensión de medida de Coss supuesta"
+vdss_v = 200
+id100_a = 18
+rds_on_ohm = 0.0725
+qg_nc = 25
+qsw_nc = 9.8
+coss_pf = 125
+coss_vds_v = 50
+qrr_nc = 491
+vsd_v = 1.3
+rg_ohm = 2.6
+rthjc_c_w = 1.045
+rthja_c_w = 62
+tj_max_c = 175
+
+# --- Drivers de compuerta de la etapa RF ---
+
+[driver.UCC27517]
+package = "SOT-23-5"
+source = "TI UCC27517"
+ipk_a = 4
+rthja_c_w = 217.6
+
+[driver.UCC27424]
+package = "PDIP-8 (dos canales)"
+source = "TI SLUS545F"
+ipk_a = 4
+channels = 2
+rthja_c_w = 55.5
+
+[driver.UCC27524A]
+package = "MSOP-8 con pad térmico (dos canales)"
+source = "TI SLUSBP4C"
+ipk_a = 5
+channels = 2
+min_pulse_ns = 15
+rthja_c_w = 48.9
+
+[driver.UCC27322]
+package = "PDIP-8"
+source = "TI UCC27322 (también SOIC-8 y MSOP con pad térmico; Vdd de 4,5 a 15 V)"
+ipk_a = 9
+rthja_c_w = 55.9
