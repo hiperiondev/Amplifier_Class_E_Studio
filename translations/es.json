@@ -454,5 +454,9 @@
   "help_imd": "Intermodulación máxima que se busca en el modulador EER, en dBc; número negativo (por ejemplo −40).\n\nCuanto más negativo, más limpia es la señal y más exigentes son el filtro y la alineación entre envolvente y fase. No se usa en AM.",
   "help_fsw": "Frecuencia de conmutación del modulador PWM (conversor buck), en kHz.\n\nDebe ser al menos 5 veces el corte del filtro. Una frecuencia mayor facilita filtrar el rizado, pero aumenta las pérdidas en Q2 y Q3.",
   "help_buck": "MOSFET del medio puente del modulador buck: Q2 (llave superior) y Q3 (rectificador síncrono), los dos iguales.\n\nAuto elige de la base el de menor pérdida total que soporta la tensión y la corriente.",
-  "help_vdr": "Tensión de compuerta que aplica el driver a Q2 y Q3 del modulador, en volts, entre 6 y 20.\n\nAfecta los tiempos de conmutación y la potencia de excitación. 12 V es el valor por defecto."
+  "help_vdr": "Tensión de compuerta que aplica el driver a Q2 y Q3 del modulador, en volts, entre 6 y 20.\n\nAfecta los tiempos de conmutación y la potencia de excitación. 12 V es el valor por defecto.",
+  "field_fpulse": "Límite de pulso",
+  "help_fpulse": "Driver: el rango incluye el pulso mínimo de los drivers de la base, como en el resto de la herramienta.\n\nMáxima: quita ese límite para ver hasta dónde llegan los demás (tf, compuerta, Coss y calentamiento). Es opcional: el resultado supone un driver que no está en la base y debe verificarse con medidas.",
+  "frange_pulse_off": "Máxima frecuencia: se quitó el límite de pulso de los drivers (habría sido {cap} MHz). Confirme que su driver admite el pulso de medio período a esa frecuencia.",
+  "frange_fmax_rf": "Las cifras de RF de las hojas (p. ej. 175 MHz) son de amplificadores clase AB/C, no de conmutación clase E. Con tf estimado el límite por tf es una suposición: simular y medir antes de construir."
 }

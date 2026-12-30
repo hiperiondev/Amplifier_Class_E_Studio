@@ -94,3 +94,31 @@ def test_translations_have_the_same_range_keys():
     folder = Path(A.__file__).parent / "translations"
     es, en = (json.loads((folder / f"{x}.json").read_text(encoding="utf-8")) for x in ("es", "en"))
     assert set(es) == set(en)
+
+
+def test_default_still_uses_the_driver_pulse_limit():
+    r = A.freq_range("RD15HVF1", 6, 5)
+    assert r["by"] == "pulse" and r["hi"] == pytest.approx(33.3e6, rel=.01) and not r["pulse_off"]
+
+
+def test_maximum_frequency_option_lifts_only_the_pulse_limit():
+    base, mx = A.freq_range("RD15HVF1", 6, 5), A.freq_range("RD15HVF1", 6, 5, pulse=False)
+    assert mx["hi"] > 100e6 and mx["by"] != "pulse" and mx["by"] in ("tf", "gate", "driver", "coss")
+    assert mx["pulse_off"] and mx["pulse_cap"] == pytest.approx(base["hi"] / 1e6, rel=.01)
+    assert "pulse" not in mx["limits"] and set(mx["limits"]) == set(base["limits"]) - {"pulse"}
+    assert all(mx["limits"][k] == pytest.approx(base["limits"][k]) for k in mx["limits"])
+
+
+@pytest.mark.parametrize("lang", ["es", "en"])
+def test_maximum_frequency_shows_its_warnings(lang):
+    t = I18N(lang).t
+    text = "\n".join(A.frange_lines(A.freq_range("RD15HVF1", 6, 5, pulse=False), 100e6, t))
+    assert t("frange_pulse_off", cap="33.3") in text and t("frange_fmax_rf") in text
+    default = "\n".join(A.frange_lines(A.freq_range("RD15HVF1", 6, 5), 10e6, t))
+    assert t("frange_pulse_off", cap="33.3") not in default
+
+
+def test_design_passes_the_option_through():
+    d = A.design(100e6, 6, 5, 5, "RD15HVF1", 1, 180, fpulse=False)
+    assert d["frange"]["pulse_off"] and d["frange"]["hi"] > 100e6
+    assert not A.design(7.1e6, 13.8, 5, 5, "IRF510", 1, 180)["frange"]["pulse_off"]

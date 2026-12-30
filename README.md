@@ -53,7 +53,7 @@ finite switching time, component losses, whole-turn coils and the real low-pass 
   detection of unstable (period-doubling) designs.
 - **Warnings that help.** Each one comes with a recommendation calculated for your design. **Try solutions** re-runs the design with
   each proposed change and marks which ones work.
-- **MOSFET guidance.** 37 transistors, with the usable frequency range, maximum supply voltage and maximum power updated as you type.
+- **MOSFET guidance.** 38 transistors, with the usable frequency range, maximum supply voltage and maximum power updated as you type.
 - **EER modulator.** Synchronous buck stage, envelope filter, delay alignment and linearity against supply voltage, for SSB, AM and
   digital modes.
 - **Gate drive and thermal design.** Driver selection, total gate resistance, driver power and heatsink thermal resistance.
@@ -191,7 +191,7 @@ of poles also changes C1, C2 and the matching capacitor.
 |---|---|
 | `clase_e.cir` | Stage with the low-pass filter; matches the report |
 | `clase_e_RL.cir` | Stage directly on the load resistor, to compare with a measurement made without the filter |
-| `clase_e_VDMOS.cir` | Stage with the filter and a VDMOS transistor and driver instead of an ideal switch (26 of the 37 MOSFETs) |
+| `clase_e_VDMOS.cir` | Stage with the filter and a VDMOS transistor and driver instead of an ideal switch (28 of the 38 MOSFETs) |
 
 ```bash
 ngspice -b clase_e.cir
@@ -213,13 +213,14 @@ This is one design. Agreement gets worse when C<sub>oss</sub> dominates and peak
 Transistors live in [`mosfets.toml`](mosfets.toml), not in the code. The file also holds 6 modulator MOSFETs and 4 gate drivers.
 
 <details>
-<summary>The 37 MOSFETs and their practical limits</summary>
+<summary>The 38 MOSFETs and their practical limits</summary>
 
 One device, 10 V gate drive (or the device's maximum), ignoring C<sub>oss</sub>. The limit due to C<sub>oss</sub> depends on Vdd and
 power, and the program calculates it for each design. The Vdd column assumes negligible C<sub>oss</sub>; in practice it can be lower.
 
 | MOSFET | Vdss (V) | Vdd ≤ (V) | Max f (MHz) | Limited by |
 |---|---:|---:|---:|---|
+| RD15HVF1 | 30 | 6.7 | 33 | driver minimum pulse |
 | RD16HHF1 | 50 | 11 | 33 | driver minimum pulse |
 | RD06HVF1 | 50 | 11 | 33 | driver minimum pulse |
 | IRFZ44N | 55 | 12 | 3.8 | driver heating |

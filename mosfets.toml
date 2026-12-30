@@ -24,7 +24,7 @@
 #   coss_vj_v, coss_m   parámetros (0,7 V y 0,5 si faltan)
 #   coss_points         tres o más pares [Vds, Coss en pF] leídos de la hoja; el programa
 #                       ajusta Cj0, Vj y m, y reemplazan a los anteriores y a coss_pf.
-#                       Todos los de este archivo se leyeron del gráfico de la hoja (error de unos
+#                       Salvo RD15HVF1 (estimada), se leyeron del gráfico de la hoja (error de unos
 #                       pocos por ciento; algo más en las figuras chicas o logarítmicas).
 #                       Si la curva y coss_pf difieren más de 10 % el informe simula ambas.
 #   Sin coss_points el informe muestra el margen de Vds pico para leyes de juntura extremas.
@@ -417,11 +417,13 @@ derived = ["ipm_a", "id100_a", "rthja_c_w", "qg_nc", "tf_ns", "rg_ohm", "qgd_nc"
 [mosfet.RD06HVF1]
 package = "TO-220S"
 tab = "source"
-source = "Mitsubishi RD06HVF1 (ene. 2006 y jun. 2019)"
+source = "Mitsubishi RD06HVF1 (ene. 2006, jul. 2017 y jun. 2019); Crss de los parámetros S de jul. 2017"
 vdss_v = 50
 id_a = 3
 ciss_pf = 24.5
 ciss0_pf = 37.3
+crss_pf = 1.0
+crss0_pf = 1.8
 coss_pf = 17.7
 pd_w = 27.8
 rthjc_c_w = 4.5
@@ -441,15 +443,58 @@ rds_on_ohm = 1.1
 coss_vds_v = 10
 rthja_c_w = 62
 qg_nc = 0.5
+qgs_nc = 0.08
 qgd_nc = 0.025
 tf_ns = 10
 rg_ohm = 4.3
+rg_test_ohm = 50
 ls_nh = 3
 gfs_s = 0.58
 vgs_max_v = 10
 coss_points = [[0, 43], [1, 30.5], [2, 26], [5, 20.8], [10, 17.7], [20, 15], [30, 13.5]]
-derived = ["ipm_a", "id100_a", "rthja_c_w", "qg_nc", "tf_ns", "rg_ohm", "qgd_nc", "gfs_s", "ciss0_pf", "ls_nh"]
-# Derivados: ipm_a: corriente de saturación a VGS = 10 V. id100_a = id_a·√(50/125). qg_nc = 2·Ciss·10 V. tf_ns: flanco de un driver integrado. rg_ohm: parte real de Zin a 175 MHz. qgd_nc: 5 % de qg_nc, cota baja. gfs_s = ipm_a/(10 V − vth_v). ciss0_pf = Ciss + Coss(1 V) − Coss, cota superior. ls_nh: típica del encapsulado.
+derived = ["ipm_a", "id100_a", "rthja_c_w", "qg_nc", "tf_ns", "rg_ohm", "qgd_nc", "gfs_s", "ciss0_pf", "ls_nh", "crss_pf", "crss0_pf", "qgs_nc", "rg_test_ohm"]
+# Derivados: ipm_a: corriente de saturación a VGS = 10 V. id100_a = id_a·√(50/125). qg_nc = 2·Ciss·10 V. tf_ns: flanco de un driver integrado. rg_ohm: parte real de Zin a 175 MHz. qgd_nc: 5 % de qg_nc, cota baja. gfs_s = ipm_a/(10 V − vth_v). ciss0_pf = Ciss + Coss(1 V) − Coss, cota superior. ls_nh: típica del encapsulado. crss_pf: parámetros S a 50–100 MHz (≈ 0,9 pF a 12,5 V), llevada a 10 V. crss0_pf = crss_pf·Coss(1 V)/Coss(10 V). qgs_nc = (Ciss − Crss)·vth_v. rg_test_ohm: impedancia del generador del ensayo de RF; la hoja no mide tiempos de conmutación.
+
+[mosfet.RD15HVF1]
+package = "TO-220S"
+tab = "source"
+source = "Mitsubishi RD15HVF1 (ago. 2017: límites, VGS(th), RthJC y parámetros S; oct. 2011: Zin). Coss(v) estimada, NO leída de la hoja"
+vdss_v = 30
+id_a = 4
+ipm_a = 4
+id100_a = 2.5
+rds_on_ohm = 0.5
+rds_t_exp = 2.3
+ciss_pf = 50
+ciss0_pf = 72
+crss_pf = 1.8
+crss0_pf = 3.1
+coss_pf = 30
+coss_vds_v = 12.5
+coss_points = [[0, 72], [1, 52], [2, 45], [5, 36.6], [10, 31.4], [15, 28.7], [20, 26.6]]
+coss_scale = 0.85
+qg_nc = 1.0
+qgs_nc = 0.16
+qgd_nc = 0.05
+tf_ns = 10
+rg_ohm = 2.3
+rg_test_ohm = 50
+ls_nh = 3
+gfs_s = 1.0
+vgs_th_v = "2.8–3.8"
+vth_v = 3.3
+vgs_max_v = 10
+pd_w = 48
+tj_max_c = 150
+rthjc_c_w = 2.6
+rthja_c_w = 62
+ft_mhz = 3200
+p_rf_typ = "15"
+rf_range = "0.1–33 MHz"
+device_type = "RF MOSFET"
+notes = "RF MOSFET de Mitsubishi, 175 MHz y 15 W a 12,5 V. Vdss = 30 V: el rango de 0,1–33 MHz vale solo con Vdd ≤ 6,7 V (5 W); a 12,5 V o 13,8 V el Vds pico de clase E supera 30 V y el programa muestra «—». Curva de Coss y rds_on_ohm estimados: medirlos o contrastarlos con los gráficos de la hoja. La revisión de 2011 da VGS(th) 1,5–2,5 V y VGS ±20 V; aquí se usa la de 2017."
+derived = ["ipm_a", "id100_a", "rds_on_ohm", "ciss_pf", "ciss0_pf", "crss_pf", "crss0_pf", "coss_pf", "qg_nc", "qgs_nc", "qgd_nc", "tf_ns", "rg_ohm", "rg_test_ohm", "ls_nh", "gfs_s", "rthja_c_w"]
+# Derivados: ciss_pf, coss_pf, crss_pf y gfs_s: parámetros S a 50 MHz, Vds = 12,5 V e Id = 0,5 A. coss_points: forma media de las curvas de RD06HVF1 y RD16HHF1, ajustada a 30 pF a 12,5 V. ciss0_pf = Ciss + Coss(1 V) − Coss. crss0_pf = crss_pf·Coss(1 V)/Coss(12,5 V). rds_on_ohm: escalada de RD06HVF1 por la razón de Ciss. ipm_a = id_a (cota baja). id100_a = id_a·√(50/125). qg_nc = 2·Ciss·10 V. qgs_nc = (Ciss − Crss)·vth_v. qgd_nc: 5 % de qg_nc. tf_ns: flanco de un driver integrado. rg_ohm: parte real de Zin a 175 MHz. rg_test_ohm: impedancia del generador del ensayo de RF. ls_nh y rthja_c_w: típicos del encapsulado.
 
 [mosfet.BLF574]
 package = "SOT539"

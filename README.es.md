@@ -55,7 +55,7 @@ tensión, tiempo de conmutación finito, pérdidas de los componentes, bobinas d
   detección de diseños inestables (duplicación de período).
 - **Advertencias útiles.** Cada una trae una recomendación calculada para ese diseño. **Probar soluciones** repite el diseño con cada
   cambio propuesto y marca cuáles funcionan.
-- **Guía para elegir el MOSFET.** 37 transistores, con rango de frecuencias útil, tensión máxima y potencia máxima que se actualizan
+- **Guía para elegir el MOSFET.** 38 transistores, con rango de frecuencias útil, tensión máxima y potencia máxima que se actualizan
   al escribir.
 - **Modulador EER.** Etapa buck síncrona, filtro de envolvente, alineación de retardos y linealidad con la tensión de alimentación,
   para SSB, AM y modos digitales.
@@ -197,7 +197,7 @@ de polos cambia también C1, C2 y el capacitor de adaptación.
 |---|---|
 | `clase_e.cir` | Etapa con el filtro pasabajos; corresponde al informe |
 | `clase_e_RL.cir` | Etapa directa sobre la resistencia de carga, para comparar con una medición sin filtro |
-| `clase_e_VDMOS.cir` | Etapa con el filtro y un transistor VDMOS con driver en lugar del interruptor ideal (26 de los 37 MOSFETs) |
+| `clase_e_VDMOS.cir` | Etapa con el filtro y un transistor VDMOS con driver en lugar del interruptor ideal (28 de los 38 MOSFETs) |
 
 ```bash
 ngspice -b clase_e.cir
@@ -220,7 +220,7 @@ Los transistores están en [`mosfets.toml`](mosfets.toml), no en el código. El 
 drivers de compuerta.
 
 <details>
-<summary>Los 37 MOSFETs y sus límites prácticos</summary>
+<summary>Los 38 MOSFETs y sus límites prácticos</summary>
 
 Un solo dispositivo, excitación de 10 V (o el máximo del FET), sin contar C<sub>oss</sub>. El límite por C<sub>oss</sub> depende de Vdd
 y de la potencia, y el programa lo calcula en cada diseño. La columna de Vdd supone C<sub>oss</sub> despreciable; en la práctica
@@ -228,6 +228,7 @@ puede ser menor.
 
 | MOSFET | Vdss (V) | Vdd ≤ (V) | f máx (MHz) | Limita |
 |---|---:|---:|---:|---|
+| RD15HVF1 | 30 | 6,7 | 33 | pulso mínimo del driver |
 | RD16HHF1 | 50 | 11 | 33 | pulso mínimo del driver |
 | RD06HVF1 | 50 | 11 | 33 | pulso mínimo del driver |
 | IRFZ44N | 55 | 12 | 3,8 | calentamiento del driver |

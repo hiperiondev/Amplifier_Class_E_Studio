@@ -856,7 +856,7 @@ def interface_rth(fet, tim, manual=0.0):
     return manual if tim == "Manual" else RTH_CS["Direct" if FETS[fet].tab == "source" else tim]
 
 
-def freq_range(fet, vcc, po, n=1, ql=5.0, tf_ns=0.0, vgs=VGS_DRIVE, cs_pf=0.0, feed="Auto", f=0.0):
+def freq_range(fet, vcc, po, n=1, ql=5.0, tf_ns=0.0, vgs=VGS_DRIVE, cs_pf=0.0, feed="Auto", f=0.0, pulse=True):
     """Rango de frecuencias práctico de n FET en paralelo para un diseño con esa Vdd y Po.
 
     Límites superiores ("limits", en Hz):
@@ -870,7 +870,9 @@ def freq_range(fet, vcc, po, n=1, ql=5.0, tf_ns=0.0, vgs=VGS_DRIVE, cs_pf=0.0, f
     fija L2, que debe entrar en una capa del toroide más grande, y nunca menos de F_MIN. ratio:
     Vds pico / Vdd, el de vpk_ratio() a la frecuencia f (Hz) o 3,56, el de una Coss despreciable, si f es 0.
     vdd_max: Vdd con la que ese pico llega a 0,8·Vdss; tight avisa que Vdd la supera. ok es False si no
-    queda rango o si el pico pasa de Vdss."""
+    queda rango o si el pico pasa de Vdss.
+    pulse=False (opción «Máxima»): no aplica el límite de pulso de los drivers; pulse_off avisa que se quitó
+    y pulse_cap es el tope que habría dado (MHz). Sin esa opción el resultado no cambia."""
     m = FETS[fet]
     qg, qsw = gate_charge(m, n, vgs)
     sheet = not tf_ns and not m.has_drive                # sin datos de compuerta queda el tf de la hoja
@@ -884,8 +886,9 @@ def freq_range(fet, vcc, po, n=1, ql=5.0, tf_ns=0.0, vgs=VGS_DRIVE, cs_pf=0.0, f
     limits = dict(tf=TF_FMAX / tf, gate=GATE_TMAX / slow, driver=max(heat(q) for q in DRIVERS.values()),
                   coss=COSS_K[feed] * load)
     pulses = [q["min_pulse_ns"] for q in DRIVERS.values() if "min_pulse_ns" in q]
-    if pulses:
-        limits["pulse"] = 5e8 / min(pulses)
+    cap = 5e8 / min(pulses) if pulses else math.inf
+    if pulses and pulse:
+        limits["pulse"] = cap
     by = min(limits, key=limits.get)
     easy = [limits["tf"], COSS_K["RFC"] * load, GATE_WARN / slow,
             max(min(heat(q), drive(q)) for q in DRIVERS.values())]
@@ -896,7 +899,8 @@ def freq_range(fet, vcc, po, n=1, ql=5.0, tf_ns=0.0, vgs=VGS_DRIVE, cs_pf=0.0, f
     ratio = vpk_ratio(m, vcc, po, f, n, ql, cs_pf * 1e-12) if f else 3.56
     vdd_max = safe_vdd(m, po, f, n, ql, cs_pf * 1e-12) if f else .8 * m.vdss / 3.56
     return dict(lo=lo, hi=hi, by=by, easy=min(min(easy), hi), limits=limits, vdd_max=vdd_max, ratio=ratio,
-                ok=lo < hi and ratio * vcc <= m.vdss, tight=vcc > vdd_max, derived=by == "tf" and sheet and "tf_ns" in m.derived)
+                ok=lo < hi and ratio * vcc <= m.vdss, tight=vcc > vdd_max, derived=by == "tf" and sheet and "tf_ns" in m.derived,
+                pulse_off=not pulse and bool(pulses), pulse_cap=cap / 1e6)
 
 
 def range_text(r):
@@ -983,7 +987,7 @@ def fet_limits(fet, vcc, f, n=1, *args, po=0.0):
 
 def design(f, vcc, po, ql, fet, n, qu, rl=50.0, core="T50-2", poles=7, tf_ns=0.0, qum=0.0, quf=0.0,
            qc=QC_DEFAULT, feed="Auto", fmin=0.0, fmax=0.0, ld_nh=0.0, cs_pf=0.0, xl1=0.0,
-           vgs=VGS_DRIVE, tim="Mica", rth_cs=0.0, qoss=QOSS_DEFAULT):
+           vgs=VGS_DRIVE, tim="Mica", rth_cs=0.0, qoss=QOSS_DEFAULT, fpulse=True):
     """Diseño completo. po es la potencia en la antena, después del LPF.
 
     tf_ns: tiempo de caída 90–10 % en ns, medido (0: se estima con fall_time() para el driver y la
@@ -1049,7 +1053,7 @@ def design(f, vcc, po, ql, fet, n, qu, rl=50.0, core="T50-2", poles=7, tf_ns=0.0
              vgs=vgs, tim=tim, rth_cs=interface_rth(fet, tim, rth_cs), tab=m.tab, args=args, gate=None, pgate=0.0,
              coss_points=tuple((v, c * n * 1e-12) for v, c in m.coss_points), coss_ext=None,
              coss_vmax=max((v for v, _ in m.coss_points), default=0.0),
-             fail=None, shown="none", frange=freq_range(fet, vcc, po, n, ql, tf_ns, vgs, cs_pf, feed, f))
+             fail=None, shown="none", frange=freq_range(fet, vcc, po, n, ql, tf_ns, vgs, cs_pf, feed, f, pulse=fpulse))
     d["limits"] = fet_limits(fet, vcc, f, n, ql, tf_ns, vgs, cs_pf, feed, d["rth_cs"], po=po)
     d["lpf"] = lpf_data(d, poles, core)
     d["lpf_loss"] = lpf_loss(d, d["lpf"][1])
@@ -2138,7 +2142,15 @@ def _no_model(d, tr):
 
 
 def frange_lines(r, f, tr):
-    """Líneas del rango práctico r de freq_range() y dónde queda la frecuencia f (Hz) en él."""
+    """Líneas del rango práctico r de freq_range() y dónde queda la frecuencia f (Hz) en él.
+    Con la opción «Máxima» (pulse_off) añade las advertencias de que el límite de pulso no está."""
+    lines = _frange_core(r, f, tr)
+    if r.get("pulse_off") and r["ok"]:
+        lines += [tr("frange_pulse_off", cap=f"{r['pulse_cap']:.3g}"), tr("frange_fmax_rf")]
+    return lines
+
+
+def _frange_core(r, f, tr):
     if not r["ok"]:
         return [tr("frange_volts", vmax=f"{r['vdd_max']:.0f}", k=f"{r['ratio']:.1f}") if r["lo"] < r["hi"] else tr("frange_none")]
     state = "low" if f < r["lo"] else "high" if f > r["hi"] else "limit" if f > r["easy"] else "ok"
@@ -3133,7 +3145,7 @@ def netlist(d, realistic=False, poles=None, vdmos=False):
 
 # campos de la pestaña Configuración, por sección
 CONFIG_GROUPS = {
-    "stage": ("f", "fmin", "fmax", "vcc", "po", "ql", "rl", "fet", "n", "tf", "vgs", "feed"),
+    "stage": ("f", "fmin", "fmax", "vcc", "po", "ql", "rl", "fet", "n", "tf", "vgs", "feed", "fpulse"),
     "parts": ("core", "poles", "qu", "qum", "quf", "qc", "qoss", "cs", "ld", "xl1", "tim", "rthcs"),
     "eer": ("mode", "vmin", "bw", "brf", "imd", "fsw", "buck", "vdr"),
 }
@@ -3142,12 +3154,13 @@ FIELD_DEFAULTS = {
     "f": "7.1", "vcc": "13.8", "po": "5", "ql": "5", "fet": "IRF510", "n": "1", "tf": "0", "feed": "Auto",
     "qu": "180", "qum": "0", "quf": "0", "qc": "1000", "qoss": "200", "rl": "50", "core": "T50-2", "poles": "7", "mode": "SSB",
     "vmin": "1", "bw": "3000", "brf": "3000", "imd": "-40", "fsw": "200", "buck": "Auto", "vdr": "12",
-    "fmin": "0", "fmax": "0", "ld": "0", "cs": "0", "xl1": "0", "vgs": "10", "tim": "Mica", "rthcs": "0",
+    "fmin": "0", "fmax": "0", "fpulse": "Driver", "ld": "0", "cs": "0", "xl1": "0", "vgs": "10", "tim": "Mica", "rthcs": "0",
 }
+PULSE_BASE, PULSE_MAX = "Driver", "Máxima"      # límite de pulso de los drivers de la base, o quitarlo
 FIELD_OPTIONS = {"fet": [k for k, m in FETS.items() if m.selectable], "core": list(CORES), "poles": ["5", "7"],
                  "feed": ["Auto", "RFC"], "tim": list(TIM_OPTIONS), "mode": ["SSB", "AM", "Digital"],
-                 "buck": ["Auto"] + list(BUCK)}
-FRANGE_FIELDS = ("f", "vcc", "po", "ql", "fet", "n", "tf", "vgs", "cs", "feed")    # datos de freq_range()
+                 "buck": ["Auto"] + list(BUCK), "fpulse": [PULSE_BASE, PULSE_MAX]}
+FRANGE_FIELDS = ("f", "vcc", "po", "ql", "fet", "n", "tf", "vgs", "cs", "feed", "fpulse")    # datos de freq_range()
 LIMIT_FIELDS = FRANGE_FIELDS + ("tim", "rthcs")                                    # datos de fet_limits()
 # bandas de radioaficionados: nombre → (inicio, fin) en MHz, plan de bandas de Argentina (ENACOM, CABFRA 2016)
 HAM_BANDS = {"160 m": (1.8, 2.0), "80 m": (3.5, 4.0), "60 m": (5.3515, 5.3665), "40 m": (7.0, 7.3), "30 m": (10.1, 10.15),
@@ -3439,11 +3452,11 @@ class App(ctk.CTk):
             return
         name, t = self.v["fet"].get(), self.i18n.t
         try:
-            q = {k: float(self.v[k].get().replace(",", ".")) for k in FRANGE_FIELDS if k not in ("fet", "feed")}
+            q = {k: float(self.v[k].get().replace(",", ".")) for k in FRANGE_FIELDS if k not in ("fet", "feed", "fpulse")}
             if min(q["f"], q["vcc"], q["po"], q["n"], q["vgs"]) <= 0 or q["ql"] < QL_MIN or min(q["tf"], q["cs"]) < 0:
                 raise ValueError
             ranges = {k: freq_range(k, q["vcc"], q["po"], q["n"], q["ql"], q["tf"], q["vgs"], q["cs"], self.v["feed"].get(),
-                                    q["f"] * 1e6)
+                                    q["f"] * 1e6, pulse=self.v["fpulse"].get() == PULSE_MAX)
                       for k in FIELD_OPTIONS["fet"]}
             tim = self.v["tim"].get()
             rth = interface_rth(name, tim, float(self.v["rthcs"].get().replace(",", ".") or 0) if tim == "Manual" else 0.0)
@@ -3541,7 +3554,8 @@ class App(ctk.CTk):
             poles = int(self.v["poles"].get())
             d = design(g("f") * 1e6, g("vcc"), g("po"), g("ql"), self.v["fet"].get(), g("n"), g("qu"), g("rl"), core,
                        poles, g("tf"), g("qum"), g("quf"), g("qc"), self.v["feed"].get(), g("fmin") * 1e6, g("fmax") * 1e6, g("ld"),
-                       g("cs"), g("xl1"), g("vgs"), self.v["tim"].get(), g("rthcs"), g("qoss"))
+                       g("cs"), g("xl1"), g("vgs"), self.v["tim"].get(), g("rthcs"), g("qoss"),
+                       self.v["fpulse"].get() == PULSE_MAX)
             if not (0 < g("vmin") < d["vcc"]) or min(g("bw"), g("brf"), g("fsw")) <= 0 or g("imd") >= 0:
                 raise DesignError("eer_data")
             if not 6 <= g("vdr") <= 20:

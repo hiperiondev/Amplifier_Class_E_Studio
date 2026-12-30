@@ -454,5 +454,9 @@
   "help_imd": "Maximum intermodulation targeted for the EER modulator, in dBc; a negative number (for example −40).\n\nThe more negative, the cleaner the signal and the stricter the filter and the envelope-to-phase alignment. Not used in AM.",
   "help_fsw": "Switching frequency of the PWM modulator (buck converter), in kHz.\n\nIt should be at least 5 times the filter cutoff. A higher frequency makes ripple easier to filter but increases losses in Q2 and Q3.",
   "help_buck": "MOSFET of the buck modulator half bridge: Q2 (high-side switch) and Q3 (synchronous rectifier), both the same type.\n\nAuto picks from the database the one with the lowest total loss that withstands the voltage and current.",
-  "help_vdr": "Gate voltage applied by the driver to Q2 and Q3 of the modulator, in volts, from 6 to 20.\n\nIt affects switching times and drive power. 12 V is the default."
+  "help_vdr": "Gate voltage applied by the driver to Q2 and Q3 of the modulator, in volts, from 6 to 20.\n\nIt affects switching times and drive power. 12 V is the default.",
+  "field_fpulse": "Pulse limit",
+  "help_fpulse": "Driver: the range includes the minimum pulse of the base drivers, as in the rest of the tool.\n\nMaximum: removes that limit to see how far the others (tf, gate, Coss and heating) go. Optional: the result assumes a driver that is not in the base and must be verified by measurement.",
+  "frange_pulse_off": "Maximum frequency: the driver pulse limit was removed (it would have been {cap} MHz). Confirm your driver accepts the half-period pulse at that frequency.",
+  "frange_fmax_rf": "RF figures in datasheets (e.g. 175 MHz) are for class AB/C amplifiers, not class E switching. With an estimated tf the tf limit is an assumption: simulate and measure before building."
 }
